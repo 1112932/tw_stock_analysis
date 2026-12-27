@@ -151,21 +151,11 @@ def _fetch_price_history(snapshot, stock_id, info):
         logger.warning("FinMind prices unavailable for %s: %s", stock_id, exc)
 
     market = getattr(snapshot, "market", "")
-    if market not in {"上櫃", "興櫃"}:
-        twse_months = 2 if rows else 13
-        twse_rows = get_twse_daily_prices(stock_id, months=twse_months)
+    if not rows and market not in {"上櫃", "興櫃"}:
+        twse_rows = get_twse_daily_prices(stock_id, months=13)
         if twse_rows:
-            merged = {item["date"]: item for item in rows}
-            added = False
-            for item in twse_rows:
-                if item["date"] not in merged:
-                    merged[item["date"]] = item
-                    added = True
-            rows = [merged[day] for day in sorted(merged)]
-            if source_label is None:
-                source_label = "TWSE 每日成交資訊"
-            elif added:
-                source_label = f"{source_label} + TWSE"
+            rows = twse_rows
+            source_label = "TWSE 每日成交資訊"
 
     if not rows:
         return pd.DataFrame()
