@@ -1,11 +1,89 @@
+const API_BASE_STORAGE_KEY = "twstock.apiBase.v1";
+
+function normalizeApiBase(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function safeStorage() {
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getApiBaseUrl() {
+  const storage = safeStorage();
+  try {
+    const search = globalThis.location?.search;
+    if (search) {
+      const override = new URLSearchParams(search).get("api");
+      if (override === "reset" || override === "local") {
+        storage?.removeItem(API_BASE_STORAGE_KEY);
+        return "";
+      }
+      const validOverride = normalizeApiBase(override);
+      if (validOverride) {
+        storage?.setItem(API_BASE_STORAGE_KEY, validOverride);
+        return validOverride;
+      }
+    }
+  } catch {
+    // Ignore URL/storage access errors in restricted environments.
+  }
+
+  try {
+    const stored = normalizeApiBase(storage?.getItem(API_BASE_STORAGE_KEY) || "");
+    if (stored) return stored;
+  } catch {
+    // Ignore storage read errors.
+  }
+
+  try {
+    const meta = globalThis.document?.querySelector?.('meta[name="api-base-url"]')?.content;
+    const fromMeta = normalizeApiBase(meta || "");
+    if (fromMeta) return fromMeta;
+  } catch {
+    // Ignore DOM read errors.
+  }
+
+  return "";
+}
+
+export function apiUrl(path) {
+  const base = getApiBaseUrl();
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return base ? `${base}${normalized}` : normalized;
+}
+
 async function parseResponse(response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || `請求失敗（${response.status}）`);
   return payload;
 }
 
+export async function checkHealth(signal) {
+  const response = await fetch(apiUrl("/healthz"), {
+    signal,
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  return parseResponse(response);
+}
+
 export async function searchStocks(query, signal) {
-  const response = await fetch(`/search?q=${encodeURIComponent(query)}`, {
+  const response = await fetch(apiUrl(`/search?q=${encodeURIComponent(query)}`), {
     signal,
     headers: { Accept: "application/json" },
   });
@@ -13,7 +91,7 @@ export async function searchStocks(query, signal) {
 }
 
 export async function startAnalysis(query, language = "zh-TW") {
-  const response = await fetch("/analyze", {
+  const response = await fetch(apiUrl("/analyze"), {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query, language }),
@@ -22,7 +100,7 @@ export async function startAnalysis(query, language = "zh-TW") {
 }
 
 export async function getTask(taskId) {
-  const response = await fetch(`/task/${encodeURIComponent(taskId)}`, {
+  const response = await fetch(apiUrl(`/task/${encodeURIComponent(taskId)}`), {
     headers: { Accept: "application/json" },
     cache: "no-store",
   });
@@ -30,7 +108,7 @@ export async function getTask(taskId) {
 }
 
 export async function requestReport(taskId, language) {
-  const response = await fetch(`/task/${encodeURIComponent(taskId)}/report`, {
+  const response = await fetch(apiUrl(`/task/${encodeURIComponent(taskId)}/report`), {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ language }),
@@ -39,7 +117,7 @@ export async function requestReport(taskId, language) {
 }
 
 export async function cancelTask(taskId) {
-  const response = await fetch(`/task/${encodeURIComponent(taskId)}/cancel`, {
+  const response = await fetch(apiUrl(`/task/${encodeURIComponent(taskId)}/cancel`), {
     method: "POST",
     headers: { Accept: "application/json" },
   });
@@ -48,7 +126,7 @@ export async function cancelTask(taskId) {
 
 export function streamAnalysis(taskId, handlers, after = 0) {
   const cursor = Math.max(0, Number(after) || 0);
-  const source = new EventSource(`/stream/${encodeURIComponent(taskId)}?after=${cursor}`);
+  const source = new EventSource(apiUrl(`/stream/${encodeURIComponent(taskId)}?after=${cursor}`));
   let terminal = false;
 
   source.onopen = () => handlers.connection?.("connected");

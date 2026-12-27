@@ -69,6 +69,17 @@ def _positive_int_env(name: str, default: int, *, minimum: int, maximum: int) ->
     return min(max(value, minimum), maximum)
 
 
+def _cors_policy(public_mode: bool) -> str | set[str] | None:
+    """Return allowed CORS origins for public API calls, or None when disabled."""
+    raw = os.getenv("TWSTOCK_CORS_ORIGINS", "").strip()
+    if raw:
+        origins = {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
+        if not origins:
+            return None
+        return "*" if "*" in origins else origins
+    return "*" if public_mode else None
+
+
 class SlidingWindowRateLimiter:
     """Small in-memory limiter for the public single-instance demo.
 
@@ -446,6 +457,7 @@ def create_app(
         TESTING=testing,
         PUBLIC_MODE=public_mode,
         LOCAL_SHUTDOWN_ENABLED=not public_mode,
+        CORS_ORIGINS=_cors_policy(public_mode),
         SHUTDOWN_TOKEN=secrets.token_urlsafe(32),
         SHUTDOWN_CALLBACK=None,
         RATE_LIMITER=SlidingWindowRateLimiter() if enforce_rate_limits else None,
@@ -478,6 +490,16 @@ def create_app(
     if not testing:
         cleanup_runtime_storage(force=True)
 
+    @app.before_request
+    def handle_cors_preflight():
+        if (
+            request.method == "OPTIONS"
+            and request.path != "/shutdown"
+            and app.config.get("CORS_ORIGINS") is not None
+        ):
+            return make_response("", 204)
+        return None
+
     @app.after_request
     def security_headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -494,6 +516,25 @@ def create_app(
             "connect-src 'self'; "
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         )
+        cors_origins = app.config.get("CORS_ORIGINS")
+        if cors_origins is not None and request.path != "/shutdown":
+            origin = request.headers.get("Origin", "").rstrip("/")
+            allow_origin = None
+            if cors_origins == "*":
+                allow_origin = "*"
+            elif origin and origin in cors_origins:
+                allow_origin = origin
+                response.headers.add("Vary", "Origin")
+            if allow_origin:
+                response.headers["Access-Control-Allow-Origin"] = allow_origin
+                response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+                response.headers["Access-Control-Allow-Headers"] = (
+                    "Content-Type, Accept, Last-Event-ID"
+                )
+                response.headers["Access-Control-Expose-Headers"] = (
+                    "Content-Disposition, Retry-After"
+                )
+                response.headers["Access-Control-Max-Age"] = "86400"
         return response
 
     @app.get("/")

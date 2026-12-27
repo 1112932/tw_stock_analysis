@@ -170,3 +170,27 @@ def test_english_rendering_has_explicit_dynamic_localization_paths():
         "Financial-structure reference tier (formal validation pending)" in translations
     )
     assert '"例如：2330、台積電": "Example: 2330, TSMC"' in translations
+
+
+def test_gh_pages_build_produces_self_contained_static_bundle(tmp_path):
+    from scripts.build_gh_pages import build_pages
+
+    api_base = "https://example-backend.onrender.com"
+    build_pages(tmp_path, api_base=api_base)
+
+    index_html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "{{" not in index_html
+    assert "{%" not in index_html
+    assert "shutdown-token" not in index_html
+    assert f'<meta name="api-base-url" content="{api_base}">' in index_html
+    assert 'href="./static/css/app.css?v=24"' in index_html
+    assert 'src="./static/js/app.js?v=24"' in index_html
+    assert (tmp_path / ".nojekyll").exists()
+    assert (tmp_path / "404.html").exists()
+    assert (tmp_path / "manifest.json").exists()
+    assert (tmp_path / "service-worker.js").exists()
+    assert (tmp_path / "offline" / "securities.json").exists()
+    assert (tmp_path / "static" / "js" / "api.js").exists()
+    offline_html = (tmp_path / "static" / "offline.html").read_text(encoding="utf-8")
+    assert 'href="../manifest.json"' in offline_html
+    assert 'src="../static/js/offline.js"' in offline_html

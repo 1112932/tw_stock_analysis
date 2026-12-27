@@ -1,5 +1,5 @@
 import { session as sessionStorage } from "./dom.js";
-import { cancelTask as cancelTaskRequest, getTask, requestReport, searchStocks, shutdown, startAnalysis, streamAnalysis } from "./api.js";
+import { apiUrl, cancelTask as cancelTaskRequest, checkHealth, getApiBaseUrl, getTask, requestReport, searchStocks, shutdown, startAnalysis, streamAnalysis } from "./api.js";
 import { byId, node, replace } from "./dom.js";
 import { downloadSummaryCsv } from "./export.js";
 import { getLocale, initI18n, t } from "./i18n.js";
@@ -262,7 +262,7 @@ function updateReportControls(latest = null) {
     const link = byId(option.value === "en" ? "downloadEnglishPdf" : "downloadPdf");
     link.hidden = !filename;
     option.disabled = Boolean(filename);
-    if (filename) link.href = "/download/" + encodeURIComponent(filename);
+    if (filename) link.href = apiUrl("/download/" + encodeURIComponent(filename));
     else remaining.push(option.value);
   }
   if (remaining.length === 1) picker.value = remaining[0];
@@ -272,7 +272,7 @@ function updateReportControls(latest = null) {
   byId("generatePdf").disabled = false;
   const link = byId("progressDownloadPdf");
   link.hidden = !latest;
-  if (latest) link.href = "/download/" + encodeURIComponent(latest);
+  if (latest) link.href = apiUrl("/download/" + encodeURIComponent(latest));
 }
 
 function clearActiveTask() {
@@ -589,19 +589,22 @@ async function prepareOffline() {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.register("/service-worker.js", {
-      scope: "/", updateViaCache: "none",
+    const registration = await navigator.serviceWorker.register("./service-worker.js", {
+      scope: "./", updateViaCache: "none",
     });
     await navigator.serviceWorker.ready;
     if (!registration.active) return;
     status.textContent = t("離線小教室與證券清單已就緒");
     // Refresh the public directory on return visits without delaying analysis.
-    if (navigator.serviceWorker.controller) fetch("/offline/securities.json").catch(() => {});
+    if (navigator.serviceWorker.controller) fetch("./offline/securities.json").catch(() => {});
   } catch {
     status.textContent = t("離線功能尚未就緒，請連線後重新載入。");
   }
 }
-window.addEventListener("load", prepareOffline);
+window.addEventListener("load", () => {
+  prepareOffline();
+  if (getApiBaseUrl()) checkHealth().catch(() => {});
+});
 
 const chartDialog = byId("chartDialog");
 byId("chartGrid").addEventListener("click", (event) => {

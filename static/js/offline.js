@@ -23,7 +23,7 @@ function showMatches() {
 
 field.addEventListener("input", showMatches);
 try {
-  const response = await fetch("/offline/securities.json");
+  const response = await fetch("../offline/securities.json");
   const snapshot = await response.json();
   securities = snapshot.securities;
   const date = snapshot.updated_at || L("未提供日期", "Date unavailable");

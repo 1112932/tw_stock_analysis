@@ -109,3 +109,32 @@ def test_offline_navigation_has_a_public_shell_without_tokens_or_user_data():
     assert set(directory) == {"updated_at", "source", "securities"}
     assert all(len(row) == 4 for row in directory["securities"])
     assert any(row[0] == "0050" for row in directory["securities"])
+
+
+def test_public_mode_enables_cors_and_preflight_for_api_routes():
+    app = create_app(testing=True, public_mode=True)
+    client = app.test_client()
+    origin = "https://briansun0605.github.io"
+
+    for path in ("/healthz", "/search?q=2330", "/offline/securities.json"):
+        res = client.get(path, headers={"Origin": origin})
+        assert res.status_code == 200
+        assert res.headers["Access-Control-Allow-Origin"] == "*"
+
+    for path in ("/analyze", "/task/abc/report", "/task/abc/cancel"):
+        preflight = client.open(path, method="OPTIONS", headers={"Origin": origin})
+        assert preflight.status_code == 204
+        assert preflight.headers["Access-Control-Allow-Origin"] == "*"
+        assert "POST" in preflight.headers["Access-Control-Allow-Methods"]
+        assert "Content-Type" in preflight.headers["Access-Control-Allow-Headers"]
+
+
+def test_local_mode_does_not_expose_cors_on_shutdown():
+    app = create_app(testing=True, public_mode=False)
+    client = app.test_client()
+    res = client.open(
+        "/shutdown",
+        method="OPTIONS",
+        headers={"Origin": "https://evil.example"},
+    )
+    assert "Access-Control-Allow-Origin" not in res.headers
