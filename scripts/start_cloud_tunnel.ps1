@@ -36,13 +36,16 @@ $pythonCandidates = @(
 ) | Where-Object { $_ -and (Test-Path $_) }
 
 $pythonExe = $null
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 foreach ($candidate in $pythonCandidates) {
-    & $candidate -c "import flask, waitress" 2>$null
+    & $candidate -c "import flask, waitress" *> $null
     if ($LASTEXITCODE -eq 0) {
         $pythonExe = $candidate
         break
     }
 }
+$ErrorActionPreference = $prevErrorAction
 if (-not $pythonExe) {
     Write-Host "No Python environment with flask and waitress found. Run:" -ForegroundColor Yellow
     Write-Host "  pip install -r requirements.txt" -ForegroundColor Cyan
