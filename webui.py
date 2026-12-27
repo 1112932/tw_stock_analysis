@@ -996,7 +996,7 @@ def run_server(port: int = 5000, host: str | None = None) -> None:
 def web_main() -> int:
     """Start the public web service expected by Render and other PaaS hosts."""
     try:
-        port = int(os.getenv("PORT", "5000"))
+        port = int(os.getenv("PORT", "8000"))
     except ValueError:
         logger.error("PORT 必須是 1～65535 的整數")
         return 2
@@ -1037,4 +1037,6 @@ def desktop_main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(web_main() if IS_WEB_MODE else desktop_main())
+    raise SystemExit(
+        web_main() if (IS_WEB_MODE or os.getenv("PORT")) else desktop_main()
+    )

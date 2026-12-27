@@ -8,11 +8,13 @@ BUNDLE_DIR = os.path.abspath(
     getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 )
 BASE_DIR = BUNDLE_DIR
+_default_app_mode = (
+    "release"
+    if getattr(sys, "frozen", False)
+    else ("web" if os.environ.get("PORT") else "dev")
+)
 APP_MODE = (
-    os.environ.get(
-        "TWSTOCK_APP_MODE",
-        "release" if getattr(sys, "frozen", False) else "dev",
-    )
+    os.environ.get("TWSTOCK_APP_MODE", _default_app_mode)
     .strip()
     .lower()
 )
