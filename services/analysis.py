@@ -105,6 +105,59 @@ def _price_date(price_data: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _backfill_price_metrics_from_history(
+    basic_info: Dict[str, Any],
+    price_data: Dict[str, Any],
+    price_info: Dict[str, Any],
+) -> None:
+    """Fill missing price summary metrics from 1y/6m/3m OHLCV history."""
+    frame = None
+    for period in ("1y", "6m", "3m"):
+        candidate = price_data.get(period, {}).get("df")
+        if candidate is not None and not candidate.empty and "close" in candidate:
+            frame = candidate
+            break
+    if frame is None:
+        return
+
+    closes = frame["close"].dropna()
+    if closes.empty:
+        return
+
+    latest_close = float(closes.iloc[-1])
+    if basic_info.get("current_price") is None:
+        basic_info["current_price"] = latest_close
+    if len(closes) >= 2:
+        prev_close = float(closes.iloc[-2])
+        if basic_info.get("prev_close") is None:
+            basic_info["prev_close"] = prev_close
+        if basic_info.get("day_change_pct") is None and prev_close > 0:
+            basic_info["day_change_pct"] = round(
+                (latest_close - prev_close) / prev_close * 100, 2
+            )
+
+    highs = frame["high"].dropna() if "high" in frame else closes
+    lows = frame["low"].dropna() if "low" in frame else closes
+    if not highs.empty and basic_info.get("52w_high") is None:
+        high_val = round(float(highs.max()), 2)
+        basic_info["52w_high"] = high_val
+        basic_info.setdefault("fiftyTwoWeekHigh", high_val)
+        price_info.setdefault("fiftyTwoWeekHigh", high_val)
+    if not lows.empty and basic_info.get("52w_low") is None:
+        low_val = round(float(lows.min()), 2)
+        basic_info["52w_low"] = low_val
+        basic_info.setdefault("fiftyTwoWeekLow", low_val)
+        price_info.setdefault("fiftyTwoWeekLow", low_val)
+    if len(closes) >= 50 and basic_info.get("fiftyDayAverage") is None:
+        ma50 = round(float(closes.tail(50).mean()), 2)
+        basic_info["fiftyDayAverage"] = ma50
+        price_info.setdefault("fiftyDayAverage", ma50)
+    if len(closes) >= 200 and basic_info.get("twoHundredDayAverage") is None:
+        ma200 = round(float(closes.tail(200).mean()), 2)
+        basic_info["twoHundredDayAverage"] = ma200
+        price_info.setdefault("twoHundredDayAverage", ma200)
+
+
 def _build_preview(
     basic_info,
     stock_info,
@@ -460,13 +513,9 @@ def analyze(
     if price_info.get("_price_source"):
         # A fallback price must use the same date and source as its chart.
         basic_info.pop("current_price", None)
+        basic_info.pop("prev_close", None)
         basic_info.pop("day_change_pct", None)
-    if basic_info.get("current_price") is None:
-        for period in ("1y", "6m", "3m"):
-            frame = price_data.get(period, {}).get("df")
-            if frame is not None and not frame.empty and "close" in frame:
-                basic_info["current_price"] = float(frame["close"].iloc[-1])
-                break
+    _backfill_price_metrics_from_history(basic_info, price_data, price_info)
     if basic_info.get("current_price") is not None:
         price_info["currentPrice"] = basic_info["current_price"]
     price_info["price_date"] = _price_date(price_data)
