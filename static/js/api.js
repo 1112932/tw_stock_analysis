@@ -29,14 +29,18 @@ export function getApiBaseUrl() {
     const search = globalThis.location?.search;
     if (search) {
       const override = new URLSearchParams(search).get("api");
-      if (override === "reset" || override === "local") {
+      if (override === "local") {
         storage?.removeItem(API_BASE_STORAGE_KEY);
         return "";
       }
-      const validOverride = normalizeApiBase(override);
-      if (validOverride) {
-        storage?.setItem(API_BASE_STORAGE_KEY, validOverride);
-        return validOverride;
+      if (override === "reset") {
+        storage?.removeItem(API_BASE_STORAGE_KEY);
+      } else {
+        const validOverride = normalizeApiBase(override);
+        if (validOverride) {
+          storage?.setItem(API_BASE_STORAGE_KEY, validOverride);
+          return validOverride;
+        }
       }
     }
   } catch {

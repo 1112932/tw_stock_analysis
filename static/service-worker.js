@@ -1,4 +1,4 @@
-const CACHE_NAME = "tw-stock-v29";
+const CACHE_NAME = "tw-stock-v30";
 const CLASSROOM = "/static/offline.html";
 const DIRECTORY = "/offline/securities.json";
 const SHELL = [
