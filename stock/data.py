@@ -35,6 +35,7 @@ from stock.finmind import (
     get_monthly_revenue_history as get_finmind_monthly_revenue_history,
     get_quarterly_eps as get_finmind_quarterly_eps,
 )
+from stock.twse_prices import get_twse_daily_prices
 from stock.mops_history import _enrich_comparisons, get_monthly_revenue_history
 from utils.logger import get_logger
 
@@ -140,14 +141,35 @@ def _fetch_price_history(snapshot, stock_id, info):
     except YFINANCE_EXCEPTIONS as exc:
         logger.warning("Yahoo price history unavailable for %s: %s", stock_id, exc)
 
+    rows = []
+    source_label = None
     try:
         rows = get_daily_prices(stock_id)
+        if rows:
+            source_label = "FinMind TaiwanStockPrice"
     except FinMindSourceError as exc:
         logger.warning("FinMind prices unavailable for %s: %s", stock_id, exc)
-        return pd.DataFrame()
+
+    market = getattr(snapshot, "market", "")
+    if market not in {"上櫃", "興櫃"}:
+        twse_months = 2 if rows else 13
+        twse_rows = get_twse_daily_prices(stock_id, months=twse_months)
+        if twse_rows:
+            merged = {item["date"]: item for item in rows}
+            added = False
+            for item in twse_rows:
+                if item["date"] not in merged:
+                    merged[item["date"]] = item
+                    added = True
+            rows = [merged[day] for day in sorted(merged)]
+            if source_label is None:
+                source_label = "TWSE 每日成交資訊"
+            elif added:
+                source_label = f"{source_label} + TWSE"
+
     if not rows:
         return pd.DataFrame()
-    info["_price_source"] = "FinMind TaiwanStockPrice"
+    info["_price_source"] = source_label or "FinMind TaiwanStockPrice"
     frame = pd.DataFrame(rows)
     frame["date"] = pd.to_datetime(frame["date"])
     return frame.set_index("date")
