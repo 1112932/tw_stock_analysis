@@ -156,6 +156,13 @@ def _backfill_price_metrics_from_history(
         ma200 = round(float(closes.tail(200).mean()), 2)
         basic_info["twoHundredDayAverage"] = ma200
         price_info.setdefault("twoHundredDayAverage", ma200)
+    if "volume" in frame and basic_info.get("avg_volume") is None:
+        volumes = frame["volume"].dropna()
+        if not volumes.empty:
+            avg_vol = int(round(float(volumes.tail(30).mean())))
+            if avg_vol > 0:
+                basic_info["avg_volume"] = avg_vol
+                price_info.setdefault("averageVolume", avg_vol)
 
 
 def _backfill_ratios_from_official_financials(
