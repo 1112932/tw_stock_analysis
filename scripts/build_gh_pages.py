@@ -16,10 +16,32 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from stock.normalizer import offline_directory  # noqa: E402
 from version import __version__  # noqa: E402
 
 DEFAULT_API_BASE = "https://tw-stock-analysis-1112932.onrender.com"
+
+
+def _offline_directory_from_snapshot() -> dict:
+    snapshot_path = ROOT / "stock" / "official_stock_snapshot.json"
+    if not snapshot_path.is_file():
+        return {"updated_at": "", "source": "snapshot", "securities": []}
+    payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    stocks = payload.get("stocks") or {}
+    fetched_at = str(payload.get("fetched_at") or "")
+    updated_at = fetched_at.split("T", 1)[0] if "T" in fetched_at else fetched_at
+    return {
+        "updated_at": updated_at,
+        "source": "TWSE/TPEx snapshot",
+        "securities": [
+            [
+                code,
+                item.get("name", ""),
+                item.get("market", ""),
+                item.get("asset_type", ""),
+            ]
+            for code, item in sorted(stocks.items())
+        ],
+    }
 
 
 def _render_public_index(template_text: str, api_base: str) -> str:
@@ -151,7 +173,11 @@ def build_pages(output_dir: Path, api_base: str = DEFAULT_API_BASE) -> None:
     offline_dir = output_dir / "offline"
     offline_dir.mkdir(parents=True, exist_ok=True)
     (offline_dir / "securities.json").write_text(
-        json.dumps(offline_directory(), ensure_ascii=False, separators=(",", ":")),
+        json.dumps(
+            _offline_directory_from_snapshot(),
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
         encoding="utf-8",
     )
 
