@@ -35,7 +35,7 @@ from stock.finmind import (
     get_monthly_revenue_history as get_finmind_monthly_revenue_history,
     get_quarterly_eps as get_finmind_quarterly_eps,
 )
-from stock.twse_prices import get_twse_daily_prices
+from stock.twse_prices import get_tpex_daily_prices, get_twse_daily_prices
 from stock.mops_history import _enrich_comparisons, get_monthly_revenue_history
 from utils.logger import get_logger
 
@@ -151,7 +151,12 @@ def _fetch_price_history(snapshot, stock_id, info):
         logger.warning("FinMind prices unavailable for %s: %s", stock_id, exc)
 
     market = getattr(snapshot, "market", "")
-    if not rows and market not in {"上櫃", "興櫃"}:
+    if not rows and market == "上櫃":
+        tpex_rows = get_tpex_daily_prices(stock_id, months=13)
+        if tpex_rows:
+            rows = tpex_rows
+            source_label = "TPEx 每日成交資訊"
+    elif not rows and market != "興櫃":
         twse_rows = get_twse_daily_prices(stock_id, months=13)
         if twse_rows:
             rows = twse_rows
