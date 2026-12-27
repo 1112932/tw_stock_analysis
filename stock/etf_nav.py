@@ -14,7 +14,9 @@ from utils.cache import cache_get, cache_set
 
 # Securities and Futures Bureau, fund daily NAV, https://data.gov.tw/dataset/11109
 NAV_URL = "https://www.sitca.org.tw/MemberK0000/F/03/nav.csv"
+TWSE_MIS_ETF_URL = "https://mis.twse.com.tw/stock/data/all_etf.txt"
 _NAV_LOCK = threading.Lock()
+_MIS_ETF_LOCK = threading.Lock()
 TAIPEI = ZoneInfo("Asia/Taipei")
 
 
@@ -179,3 +181,48 @@ def resolve_nav(stock_id, basic, info, price_data, today=None):
         if result["nav_status"] == "matched" or yahoo["nav_status"] != "matched":
             return {**published, **result, "nav_source": "SITCA"}
     return {**yahoo, "nav_source": "Yahoo Finance" if basic.get("nav_price") else None}
+
+
+def _parse_mis_etf_aum(payload: dict) -> dict[str, float]:
+    """Compute approximate AUM (outstanding units * latest NAV) from TWSE MIS."""
+    aum_map: dict[str, float] = {}
+    groups = payload.get("a1") if isinstance(payload, dict) else None
+    if not isinstance(groups, list):
+        return aum_map
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        rows = group.get("msgArray")
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            code = str(row.get("a") or "").strip().upper()
+            if not re.fullmatch(r"\d{4,6}[A-Z]?", code):
+                continue
+            try:
+                units = float(str(row.get("c") or "").replace(",", ""))
+                nav = float(str(row.get("f") or row.get("e") or "").replace(",", ""))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(units) and math.isfinite(nav) and units > 0 and nav > 0:
+                aum_map[code] = round(units * nav, 2)
+    return aum_map
+
+
+def resolve_etf_aum(stock_id: str) -> float | None:
+    """Return official TWSE MIS ETF AUM (units * NAV) when Yahoo omits totalAssets."""
+    code = str(stock_id or "").strip().upper()
+    with _MIS_ETF_LOCK:
+        cached = cache_get("TWSE_MIS_ETF", "daily_aum_v1", max_age_sec=900)
+        if isinstance(cached, dict):
+            return cached.get(code)
+        try:
+            response = requests.get(TWSE_MIS_ETF_URL, timeout=(3, 5))
+            response.raise_for_status()
+            entries = _parse_mis_etf_aum(response.json())
+        except (requests.RequestException, ValueError):
+            entries = {}
+        cache_set("TWSE_MIS_ETF", "daily_aum_v1", entries)
+        return entries.get(code)

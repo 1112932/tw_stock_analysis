@@ -23,7 +23,7 @@ from stock.data import (
     get_revenue_data,
 )
 from stock.dividend import get_dividend_data
-from stock.etf_nav import resolve_nav
+from stock.etf_nav import resolve_etf_aum, resolve_nav
 from stock.peers import get_peers_comparison
 from stock.official_financials import (
     OfficialSourceError,
@@ -584,6 +584,11 @@ def analyze(
     if is_etf:
         basic_info.update(resolve_nav(stock_id, basic_info, price_info, price_data))
         price_info["_matched_premium_pct"] = basic_info["premium_pct"]
+        if basic_info.get("total_assets") is None:
+            aum = resolve_etf_aum(stock_id)
+            if aum is not None:
+                basic_info["total_assets"] = aum
+                price_info.setdefault("totalAssets", aum)
     if price_info.get("_price_stale"):
         emit("行情服務暫時無法更新，使用舊收盤價並停用估值。")
     elif price_info.get("_price_source"):
