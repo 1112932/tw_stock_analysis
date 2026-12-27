@@ -22,6 +22,6 @@ services:
         value: /tmp/twstock-analysis/cache/matplotlib
       # The free public demo accepts one resource-intensive analysis at a time.
       - key: TWSTOCK_ANALYSES_PER_HOUR
-        value: "6"
-      - key: TWSTOCK_SEARCHES_PER_MINUTE
         value: "60"
+      - key: TWSTOCK_SEARCHES_PER_MINUTE
+        value: "120"

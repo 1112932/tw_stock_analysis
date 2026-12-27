@@ -135,7 +135,7 @@ def _check_rate_limit(app: Flask, scope: str):
     )
     if allowed:
         return None
-    response = jsonify({"error": "請稍後再試。"})
+    response = jsonify({"error": f"請求次數已達上限，請於 {retry_after} 秒後再試。"})
     response.status_code = 429
     response.headers["Retry-After"] = str(retry_after)
     response.headers["Cache-Control"] = "no-store"
@@ -465,7 +465,7 @@ def create_app(
             "search": (
                 _positive_int_env(
                     "TWSTOCK_SEARCHES_PER_MINUTE",
-                    60,
+                    120,
                     minimum=10,
                     maximum=600,
                 ),
@@ -474,9 +474,9 @@ def create_app(
             "analyze": (
                 _positive_int_env(
                     "TWSTOCK_ANALYSES_PER_HOUR",
-                    6,
+                    60,
                     minimum=1,
-                    maximum=60,
+                    maximum=300,
                 ),
                 3600,
             ),
