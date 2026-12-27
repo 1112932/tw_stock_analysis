@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
       - name: Build GitHub Pages bundle
         env:
-          TWSTOCK_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://briansun0605-tw-stock-analysis.onrender.com' }}
+          TWSTOCK_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://tw-stock-analysis-1112932.onrender.com' }}
         run: python scripts/build_gh_pages.py --output _site
       - uses: actions/upload-pages-artifact@v3
         with:

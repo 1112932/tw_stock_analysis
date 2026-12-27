@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 from stock.normalizer import offline_directory  # noqa: E402
 from version import __version__  # noqa: E402
 
-DEFAULT_API_BASE = "https://briansun0605-tw-stock-analysis.onrender.com"
+DEFAULT_API_BASE = "https://tw-stock-analysis-1112932.onrender.com"
 
 
 def _render_public_index(template_text: str, api_base: str) -> str:

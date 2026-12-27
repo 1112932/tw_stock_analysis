@@ -1,7 +1,7 @@
 services:
   - type: web
     # Public Render service and default onrender.com subdomain.
-    name: briansun0605-tw-stock-analysis
+    name: tw-stock-analysis-1112932
     runtime: python
     plan: free
     region: singapore
