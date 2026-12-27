@@ -158,6 +158,61 @@ def _backfill_price_metrics_from_history(
         price_info.setdefault("twoHundredDayAverage", ma200)
 
 
+def _backfill_ratios_from_official_financials(
+    basic_info: Dict[str, Any],
+    price_info: Dict[str, Any],
+    financial_snapshot: Optional[Dict[str, Any]],
+) -> None:
+    """Derive missing profitability/leverage ratios from verified official statements."""
+    if not financial_snapshot:
+        return
+    fields = financial_snapshot.get("fields") or {}
+    period = str(financial_snapshot.get("period") or "")
+    quarter = None
+    if "-Q" in period:
+        try:
+            quarter = int(period.split("-Q", 1)[1])
+        except ValueError:
+            quarter = None
+
+    rev = fields.get("totalRevenue")
+    gross = fields.get("grossProfit")
+    op_inc = fields.get("operatingIncome")
+    net_inc = fields.get("netIncomeToCommon")
+    assets = fields.get("totalAssets")
+    equity = fields.get("stockholdersEquity")
+    liabilities = fields.get("totalLiabilities")
+
+    derived: Dict[str, float] = {}
+    if isinstance(rev, (int, float)) and rev > 0:
+        if isinstance(gross, (int, float)):
+            derived["grossMargins"] = round(gross / rev, 6)
+        if isinstance(op_inc, (int, float)):
+            derived["operatingMargins"] = round(op_inc / rev, 6)
+        if isinstance(net_inc, (int, float)):
+            derived["profitMargins"] = round(net_inc / rev, 6)
+
+    if quarter in (1, 2, 3, 4) and isinstance(net_inc, (int, float)):
+        annual_net = net_inc * (4.0 / quarter)
+        if isinstance(equity, (int, float)) and equity > 0:
+            derived["returnOnEquity"] = round(annual_net / equity, 6)
+        if isinstance(assets, (int, float)) and assets > 0:
+            derived["returnOnAssets"] = round(annual_net / assets, 6)
+
+    if (
+        isinstance(liabilities, (int, float))
+        and isinstance(equity, (int, float))
+        and equity > 0
+    ):
+        derived["debtToEquity"] = round((liabilities / equity) * 100, 4)
+
+    for key, value in derived.items():
+        if price_info.get(key) is None:
+            price_info[key] = value
+        if basic_info.get(key) is None:
+            basic_info[key] = value
+
+
 def _build_preview(
     basic_info,
     stock_info,
@@ -570,6 +625,9 @@ def analyze(
             price_info.update(fields)
             if "bookValue" in fields:
                 basic_info["bookValue"] = fields["bookValue"]
+            _backfill_ratios_from_official_financials(
+                basic_info, price_info, financial_snapshot
+            )
             price_info.setdefault("_field_provenance", {}).update(
                 financial_snapshot.get("field_values", {})
             )
