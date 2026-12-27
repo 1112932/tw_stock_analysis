@@ -6,8 +6,17 @@
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
-$cloudflared = Get-Command cloudflared -ErrorAction SilentlyContinue
-if (-not $cloudflared) {
+$cloudflaredCmd = Get-Command cloudflared -ErrorAction SilentlyContinue
+$cloudflaredExe = if ($cloudflaredCmd) {
+    $cloudflaredCmd.Source
+} else {
+    @(
+        "C:\Program Files (x86)\cloudflared\cloudflared.exe",
+        "C:\Program Files\cloudflared\cloudflared.exe",
+        (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\cloudflared.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $cloudflaredExe) {
     Write-Host "找不到 cloudflared，請先安裝 Cloudflare Tunnel CLI：" -ForegroundColor Yellow
     Write-Host "  winget install --id Cloudflare.cloudflared -e" -ForegroundColor Cyan
     exit 1
@@ -44,7 +53,7 @@ try {
     $logFile = Join-Path $env:TEMP "twstock-cloudflared.log"
     if (Test-Path $logFile) { Remove-Item $logFile -Force }
 
-    $tunnel = Start-Process -FilePath $cloudflared.Source -ArgumentList @("tunnel", "--url", "http://127.0.0.1:$Port", "--logfile", $logFile) -PassThru -NoNewWindow
+    $tunnel = Start-Process -FilePath $cloudflaredExe -ArgumentList @("tunnel", "--url", "http://127.0.0.1:$Port", "--logfile", $logFile) -PassThru -NoNewWindow
 
     $tunnelUrl = $null
     for ($i = 0; $i -lt 40; $i++) {
