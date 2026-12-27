@@ -810,6 +810,105 @@ def create_app(
     def healthz():
         return jsonify({"status": "ok", "version": __version__})
 
+    @app.get("/openapi.json")
+    def openapi_spec():
+        return jsonify(
+            {
+                "openapi": "3.0.3",
+                "info": {
+                    "title": "TW Stock Lab API",
+                    "version": __version__,
+                    "description": "Taiwan stock & ETF analysis REST API.",
+                },
+                "paths": {
+                    "/healthz": {
+                        "get": {"summary": "Health check", "responses": {"200": {"description": "OK"}}}
+                    },
+                    "/search": {
+                        "get": {
+                            "summary": "Search stocks/ETFs by code or name",
+                            "parameters": [
+                                {"name": "q", "in": "query", "required": True, "schema": {"type": "string"}}
+                            ],
+                            "responses": {"200": {"description": "Matching securities"}},
+                        }
+                    },
+                    "/analyze": {
+                        "post": {
+                            "summary": "Start an async stock/ETF analysis task",
+                            "requestBody": {
+                                "required": True,
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "required": ["query"],
+                                            "properties": {
+                                                "query": {"type": "string", "example": "2330"},
+                                                "language": {"type": "string", "enum": ["zh-TW", "en"], "default": "zh-TW"},
+                                            },
+                                        }
+                                    }
+                                },
+                            },
+                            "responses": {"202": {"description": "Queued with task_id"}},
+                        }
+                    },
+                    "/task/{task_id}": {
+                        "get": {
+                            "summary": "Poll task status and full JSON analysis preview",
+                            "parameters": [
+                                {"name": "task_id", "in": "path", "required": True, "schema": {"type": "string"}}
+                            ],
+                            "responses": {"200": {"description": "Task snapshot"}},
+                        }
+                    },
+                    "/task/{task_id}/report": {
+                        "post": {
+                            "summary": "Generate PDF report for a ready task",
+                            "parameters": [
+                                {"name": "task_id", "in": "path", "required": True, "schema": {"type": "string"}}
+                            ],
+                            "responses": {"202": {"description": "PDF generation started"}},
+                        }
+                    },
+                    "/task/{task_id}/cancel": {
+                        "post": {
+                            "summary": "Cancel an active task",
+                            "parameters": [
+                                {"name": "task_id", "in": "path", "required": True, "schema": {"type": "string"}}
+                            ],
+                            "responses": {"202": {"description": "Cancelling"}},
+                        }
+                    },
+                    "/stream/{task_id}": {
+                        "get": {
+                            "summary": "SSE event stream for task progress",
+                            "parameters": [
+                                {"name": "task_id", "in": "path", "required": True, "schema": {"type": "string"}}
+                            ],
+                            "responses": {"200": {"description": "text/event-stream"}},
+                        }
+                    },
+                    "/download/{filename}": {
+                        "get": {
+                            "summary": "Download generated PDF report",
+                            "parameters": [
+                                {"name": "filename", "in": "path", "required": True, "schema": {"type": "string"}}
+                            ],
+                            "responses": {"200": {"description": "application/pdf"}},
+                        }
+                    },
+                    "/offline/securities.json": {
+                        "get": {
+                            "summary": "Full Taiwan securities directory snapshot",
+                            "responses": {"200": {"description": "Securities list"}},
+                        }
+                    },
+                },
+            }
+        )
+
     @app.get("/service-worker.js")
     def service_worker():
         # Serve from the root so an offline navigation to / can reach the classroom.
